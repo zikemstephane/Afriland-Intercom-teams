@@ -1,0 +1,227 @@
+<div class="performance-dashboard">
+  <!-- En-tête amélioré -->
+  <div class="dashboard-header">
+    <div class="header-content">
+      <h2>
+        <i class="fas fa-chart-line"></i> Tableau de bord du support
+      </h2>
+      <div class="header-actions">
+        <button (click)="refreshData()" [disabled]="loading" class="refresh-btn">
+          <i class="fas" [ngClass]="{'fa-sync-alt': !loading, 'fa-spinner fa-spin': loading}"></i>
+          {{ loading ? 'Chargement...' : 'Rafraîchir' }}
+        </button>
+        <div class="last-updated">
+          <i class="far fa-clock"></i> Dernière mise à jour : {{ lastUpdated | date:'dd/MM/yyyy HH:mm' }}
+        </div>
+      </div>
+    </div>
+    
+    <!-- Filtres améliorés -->
+    <div class="filters">
+      <div class="filter-group">
+        <label>Période :</label>
+        <select [(ngModel)]="timeRange" (change)="applyFilters()">
+          <option value="24h">24 dernières heures</option>
+          <option value="7d">7 derniers jours</option>
+          <option value="30d">30 derniers jours</option>
+        </select>
+      </div>
+      
+      <div class="filter-group">
+        <label>Canal :</label>
+        <select [(ngModel)]="channelFilter" (change)="applyFilters()">
+          <option value="all">Tous canaux</option>
+          <option *ngFor="let channel of availableChannels" [value]="channel">{{ channel }}</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Message d'erreur amélioré -->
+  <div *ngIf="error" class="error-message alert alert-danger">
+    <i class="fas fa-exclamation-triangle"></i> {{ error }}
+    <button (click)="error = null" class="close-btn">
+      <i class="fas fa-times"></i>
+    </button>
+  </div>
+
+  <!-- Onglets de visualisation -->
+  <div class="view-tabs">
+    <button *ngFor="let view of views" 
+            [class.active]="activeView === view.id"
+            (click)="activeView = view.id">
+      <i [class]="view.icon"></i> {{ view.label }}
+    </button>
+  </div>
+
+  <!-- Vue Résumé (par défaut) -->
+  <div *ngIf="activeView === 'summary'" class="summary-view">
+    <!-- KPI Cards -->
+    <div class="kpi-grid">
+      <div class="kpi-card" [ngClass]="{'highlight': totalConversations > 0}">
+        <div class="kpi-value">{{ totalConversations }}</div>
+        <div class="kpi-label">Conversations totales</div>
+        <div class="kpi-trend">
+          <i class="fas" [ngClass]="{'fa-arrow-up trend-up': conversationTrend > 0, 'fa-arrow-down trend-down': conversationTrend < 0}"></i>
+          {{ conversationTrend }}% vs période précédente
+        </div>
+      </div>
+      
+      <div class="kpi-card">
+        <div class="kpi-value">{{ respondedCount }} <small>/{{ totalConversations }}</small></div>
+        <div class="kpi-label">Réponses</div>
+        <div class="kpi-progress">
+          <div class="progress-bar" [style.width]="(respondedCount / totalConversations * 100) + '%'"></div>
+        </div>
+      </div>
+      
+      <div class="kpi-card">
+        <div class="kpi-value">{{ avgResponseTime | number:'1.0-0' }}h</div>
+        <div class="kpi-label">Temps moyen de réponse</div>
+        <div class="kpi-comparison">
+          <span [ngClass]="{'positive': responseTimeTrend < 0, 'negative': responseTimeTrend > 0}">
+            {{ responseTimeTrend > 0 ? '+' : '' }}{{ responseTimeTrend }}%
+          </span> vs cible
+        </div>
+      </div>
+      
+      <div class="kpi-card">
+        <div class="kpi-value">{{ satisfactionScore }}%</div>
+        <div class="kpi-label">Satisfaction client</div>
+        <div class="kpi-rating">
+          <i *ngFor="let star of [1,2,3,4,5]" 
+              class="fas fa-star" 
+              [ngClass]="{'filled': star <= satisfactionScore / 20}"></i>
+        </div>
+      </div>
+    </div>
+
+    <!-- Graphiques principaux -->
+    <div class="main-charts">
+      <div class="chart-container">
+        <h3><i class="fas fa-chart-pie"></i> Répartition par statut</h3>
+        <div class="chart-wrapper">
+          <canvas baseChart 
+            [data]="statusChartData" 
+            [options]="chartOptions"
+            type="doughnut">
+          </canvas>
+        </div>
+      </div>
+      
+      <div class="chart-container">
+        <h3><i class="fas fa-chart-bar"></i> Volume par jour</h3>
+        <div class="chart-wrapper">
+          <canvas baseChart 
+            [data]="volumeChartData" 
+            [options]="volumeChartOptions"
+            type="bar">
+          </canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vue Tableau -->
+  <div *ngIf="activeView === 'table'" class="table-view">
+    <div class="table-responsive">
+      <table class="conversation-table">
+        <thead>
+          <tr>
+            <th (click)="sortBy('id')">
+              ID <i class="fas" [ngClass]="{'fa-sort': sortField !== 'id', 'fa-sort-up': sortField === 'id' && !sortDesc, 'fa-sort-down': sortField === 'id' && sortDesc}"></i>
+            </th>
+            <th (click)="sortBy('created_at')">
+              Date <i class="fas" [ngClass]="{'fa-sort': sortField !== 'created_at', 'fa-sort-up': sortField === 'created_at' && !sortDesc, 'fa-sort-down': sortField === 'created_at' && sortDesc}"></i>
+            </th>
+            <th>Canal</th>
+            <th>Statut</th>
+            <th>Assigné à</th>
+            <th>Temps de réponse</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let conv of filteredConversations" [ngClass]="'status-' + getStatus(conv)">
+            <td class="conversation-id">{{ conv.id | shortenId }}</td>
+            <td>{{ conv.created_at ? formatTimestamp(conv.created_at) : 'Non défini' }}</td>
+            <td><span class="channel-badge" [ngClass]="'channel-' + (conv.source?.type || 'unknown')">
+              {{ conv.source?.type || 'Inconnu' }}
+            </span></td>
+            <td>
+              <span class="status-badge" [ngClass]="'status-' + getStatus(conv)">
+                {{ getStatus(conv) }}
+              </span>
+            </td>
+            <td>{{ getAssigneeName(conv) }}</td>
+            <td>{{ calculateResponseTime(conv) }}</td>
+            <td class="actions">
+              <button (click)="viewDetails(conv)" title="Voir détails">
+                <i class="fas fa-eye"></i>
+              </button>
+              <button (click)="assignToMe(conv)" *ngIf="!conv.assignee_id" title="S'assigner">
+                <i class="fas fa-user-plus"></i>
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    
+    <div class="table-footer">
+      <div class="pagination-controls">
+        <button (click)="prevPage()" [disabled]="currentPage === 1">
+          <i class="fas fa-chevron-left"></i>
+        </button>
+        <span>Page {{ currentPage }} sur {{ totalPages }}</span>
+        <button (click)="nextPage()" [disabled]="currentPage === totalPages">
+          <i class="fas fa-chevron-right"></i>
+        </button>
+      </div>
+      <div class="items-per-page">
+        <select [(ngModel)]="itemsPerPage" (change)="updatePagination()">
+          <option value="10">10 par page</option>
+          <option value="25">25 par page</option>
+          <option value="50">50 par page</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vue Calendrier -->
+  <div *ngIf="activeView === 'calendar'" class="calendar-view">
+    <div class="calendar-header">
+      <button (click)="prevMonth()"><i class="fas fa-chevron-left"></i></button>
+      <h3>{{ currentMonth | date:'MMMM yyyy' }}</h3>
+      <button (click)="nextMonth()"><i class="fas fa-chevron-right"></i></button>
+    </div>
+    
+    <div class="calendar-grid">
+      <div class="calendar-weekday" *ngFor="let day of weekdays">
+        {{ day }}
+      </div>
+      
+      <div class="calendar-day" 
+           *ngFor="let day of calendarDays"
+           [ngClass]="{'current-month': day.isCurrentMonth, 'has-events': day.hasEvents}">
+        <div class="day-number">{{ day.date | date:'d' }}</div>
+        <div class="day-events">
+          <div *ngFor="let event of day.events" class="calendar-event" [ngClass]="'event-' + event.type">
+            {{ event.count }} {{ event.type === 'conversation' ? 'conv' : 'rép' }}
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="calendar-legend">
+      <div class="legend-item">
+        <span class="legend-color conversation"></span>
+        <span>Nouvelles conversations</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-color response"></span>
+        <span>Réponses envoyées</span>
+      </div>
+    </div>
+  </div>
+</div>

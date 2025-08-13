@@ -1,0 +1,101 @@
+<div class="conversation-app">
+
+  <!-- Indicateur de chargement -->
+  <div *ngIf="isLoading" class="loading" aria-live="polite">
+    <i class="fas fa-circle-notch fa-spin"></i>
+    <span>Chargement des conversations... Merci de patienter.</span>
+  </div>
+
+  <!-- Message d'erreur -->
+  <div *ngIf="errorMessage" class="error" role="alert">
+    <i class="fas fa-exclamation-triangle"></i>
+    <span><strong>Oups&nbsp;!</strong> {{ errorMessage }}. Veuillez réessayer ou contacter notre support.</span>
+  </div>
+
+  <!-- Liste des conversations -->
+  <section *ngIf="conversations.length && !isLoading" aria-labelledby="conversation-list-title">
+    <header class="section-header">
+      <h2 id="conversation-list-title">
+        <i class="fas fa-comments"></i> Vos conversations
+        <small>({{ conversations.length }} {{ conversations.length > 1 ? 'actives' : 'active' }})</small>
+      </h2>
+      <button class="btn-refresh" (click)="ngOnInit()">
+        <i class="fas fa-sync-alt"></i> Actualiser
+      </button>
+    </header>
+
+    <ul class="conversation-list">
+      <li *ngFor="let conv of conversations">
+        <button
+          (click)="toggleConversation(conv)"
+          [class.active]="selectedConversation?.conversationId === conv.conversationId"
+          [attr.aria-current]="selectedConversation?.conversationId === conv.conversationId ? 'true' : null"
+        >
+          <i class="fas fa-comment-dots"></i>
+          <span class="conversation-details">
+            <strong>#{{ conv.conversationId  }}</strong>
+            <small>Dernier message : {{ conv.messages[conv.messages.length - 1].createdAt | date:'shortTime' }}</small>
+          </span>
+          <span class="badge">
+            <i class="fas fa-envelope"></i> {{ conv.messages.length }}
+          </span>
+        </button>
+      </li>
+    </ul>
+  </section>
+
+  <!-- Aucun résultat -->
+  <div *ngIf="!isLoading && !conversations.length && !errorMessage" class="empty-state">
+    <i class="fas fa-comment-slash"></i>
+    <h3>Aucune conversation</h3>
+    <p>Vous n’avez pas encore de conversation active. Lancez-en une dès maintenant.</p>
+    <button class="btn-new">
+      <i class="fas fa-plus"></i> Nouvelle conversation
+    </button>
+  </div>
+
+  <!-- Messages de la conversation -->
+  <section *ngIf="selectedConversation" aria-labelledby="message-section-title">
+    <header class="message-header">
+      <div>
+        <h3 id="message-section-title">
+          <i class="fas fa-comment-alt"></i>
+          Discussion #{{ selectedConversation.conversationId  }}
+        </h3>
+        <small>
+          <i class="fas fa-users"></i> 2 participants ·
+          <i class="fas fa-clock"></i> Depuis {{ selectedConversation.messages[0].createdAt | date:'longDate' }}
+        </small>
+      </div>
+      <button class="btn-back" (click)="closeConversation()">
+        <i class="fas fa-arrow-left"></i> Retour
+      </button>
+    </header>
+
+    <div class="message-container">
+      <ol class="message-list">
+        <li *ngFor="let msg of selectedConversation.messages">
+          <article>
+            <header>
+              <strong><i class="fas fa-user"></i> {{ msg.authorId || 'Système' }}</strong>
+              <time [attr.datetime]="msg.createdAt">
+                <i class="far fa-clock"></i> {{ msg.createdAt | date:'medium' }}
+              </time>
+            </header>
+            <p [innerHTML]="msg.body || '(Message vide)'"></p>
+            <p>{{msg.id}}</p>
+            <footer>
+              <button title="Répondre"><i class="fas fa-reply"></i></button>
+              <button title="Citer"><i class="fas fa-quote-left"></i></button>
+            </footer>
+          </article>
+        </li>
+      </ol>
+
+      <div class="composer">
+        <textarea placeholder="Votre message..."></textarea>
+        <button class="btn-send"><i class="fas fa-paper-plane"></i> Envoyer</button>
+      </div>
+    </div>
+  </section>
+</div>
